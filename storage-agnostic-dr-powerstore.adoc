@@ -14,6 +14,7 @@ This feature is a *Technology Preview* and is not supported for production use. 
 * Asynchronous replication with a non-zero recovery point objective (RPO).
 * Two managed OpenShift clusters and one Red Hat Advanced Cluster Management (RHACM) hub cluster.
 * Only `VolumeGroupReplicationClass` is supported for Dell PowerStore; `VolumeReplicationClass` has a known issue.
+* After a failover, deleting workload PVCs on the cluster that previously hosted the application can leave its PVs stuck in a delete retry loop while the volumes are still the replication destination. See xref:ts-old-site-pv-stuck-delete[Old-site PVs are stuck deleting after failover].
 
 It does not include PowerStore Metro or synchronous replication, Dell CSM-DR, or `DellCSIReplicationGroup` workflows.
 ====
@@ -985,6 +986,57 @@ Set the driver controller environment variables to:
 ----
 
 Then restart or reconcile the driver deployment. Do not install the Dell CSM replication controller or use `repctl` for this workflow.
+
+[[ts-old-site-pv-stuck-delete]]
+=== Old-site PVs are stuck deleting after failover
+
+This is a known issue in this Technology Preview.
+
+After the application fails over to the peer cluster, the old site (the cluster that previously hosted the application) has a `Secondary` `VolumeReplicationGroup`, and the reversed replication session is still live: the old-site volumes are the replication destination. If you delete a DR-protected workload PVC on the old site, for example while cleaning up the failed-over application, Ramen restores the reclaim policy of the PersistentVolume (PV) from `Retain` to `Delete` even though the old-site volume is still the replication destination. PowerStore does not allow a volume to be removed from a replication-destination volume group, so the PowerStore CSI driver cannot delete the volume, and Kubernetes retries the deletion indefinitely.
+
+The affected PVs have the following characteristics:
+
+* The reclaim policy changed from `Retain` to `Delete` when the PVC was deleted.
+* The phase remains `Released`, and the PV keeps the `external-provisioner` finalizer.
+* The PV repeatedly reports failed delete events with an error similar to:
+
++
+[source,text]
+----
+failed to remove volume <id> from volume group: HTTP 422: Volumes cannot be removed from the replication destination volume group
+----
+
+The application on the new site and the volume copies on both PowerStore arrays are not affected, and no data is lost. However, the old site cannot be fully cleaned up, and leaving the reclaim policy as `Delete` can delete a replica copy that a later failback or change in DR protection still needs.
+
+To work around this issue:
+
+. On the old site, identify the affected PVs. They are in the `Released` phase with a `Delete` reclaim policy, and their claim refers to a PVC that you deleted:
++
+[source,shell]
+----
+oc --context <old-site-cluster> get pv
+----
++
+. Set the reclaim policy of each affected PV back to `Retain`:
++
+[source,shell]
+----
+oc --context <old-site-cluster> patch pv <pv-name> \
+  -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
+----
+
+The deletion retries stop, and both array copies are preserved. Ramen does not change the reclaim policy of these PVs again, because it has already removed its retention annotation from them.
+
+[IMPORTANT]
+====
+Keep the reclaim policy of these PVs set to `Retain` while the old-site volumes are still the replication destination of a live replication session. Return the policy to `Delete` only after the application is removed from DR protection and replication has been disabled, at which point the old-site volumes can be reclaimed:
+
+[source,shell]
+----
+oc --context <old-site-cluster> patch pv <pv-name> \
+  -p '{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}'
+----
+====
 
 == Additional resources
 
