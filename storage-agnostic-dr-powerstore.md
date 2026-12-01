@@ -76,7 +76,7 @@ You are responsible for creating and labeling the storage class and the replicat
 - Install and configure an RHACM hub cluster that manages two OpenShift Container Platform clusters.
 - Install the DF Multicluster Orchestrator operator, which provides the DR orchestrator on the hub cluster. See [Installing the DF Multicluster Orchestrator on the hub cluster](#installing-the-df-multicluster-orchestrator-on-the-hub-cluster).
 - Install the CSI-Addons operator on both managed clusters. See [Installing the CSI-Addons operator](#installing-the-csi-addons-operator).
-- Do not install the storage stack, a `StorageCluster`, or Ceph on the hub or the managed clusters.
+- Do not install the OpenShift Data Foundation (ODF) storage stack, a `StorageCluster`, or Ceph on the hub or the managed clusters.
 - Install the Dell CSI Driver for PowerStore version 1.19.0 or later on both managed clusters.
 - Configure both PowerStore arrays as remote systems of each other.
 - Verify that the PowerStore management and replication networks are healthy and that the remote-system data connection state is `Complete`.
