@@ -74,9 +74,9 @@ You are responsible for creating and labeling the storage class and the replicat
 ## Prerequisites
 
 - Install and configure an RHACM hub cluster that manages two OpenShift Container Platform clusters.
-- Install the ODF Multicluster Orchestrator operator, which provides the ODF DR orchestrator on the hub cluster. See [Installing the ODF Multicluster Orchestrator on the hub cluster](#installing-the-odf-multicluster-orchestrator-on-the-hub-cluster).
-- Install the ODF CSI-Addons operator on both managed clusters. See [Installing the ODF CSI-Addons operator](#installing-the-odf-csi-addons-operator).
-- Do not install the ODF storage stack, a `StorageCluster`, or Ceph on the hub or the managed clusters.
+- Install the DF Multicluster Orchestrator operator, which provides the DR orchestrator on the hub cluster. See [Installing the DF Multicluster Orchestrator on the hub cluster](#installing-the-df-multicluster-orchestrator-on-the-hub-cluster).
+- Install the CSI-Addons operator on both managed clusters. See [Installing the CSI-Addons operator](#installing-the-csi-addons-operator).
+- Do not install the storage stack, a `StorageCluster`, or Ceph on the hub or the managed clusters.
 - Install the Dell CSI Driver for PowerStore version 1.19.0 or later on both managed clusters.
 - Configure both PowerStore arrays as remote systems of each other.
 - Verify that the PowerStore management and replication networks are healthy and that the remote-system data connection state is `Complete`.
@@ -147,13 +147,13 @@ oc --context <managed-cluster-b> -n powerstore get pods
 
 Each controller pod must include a ready `csi-addons` container.
 
-## Installing the ODF CSI-Addons operator
+## Installing the CSI-Addons operator
 
-Install the ODF CSI-Addons operator on both managed clusters by using the supported OperatorHub subscription. This operator installs the CSI-Addons controller and the required custom resource definitions.
+Install the CSI-Addons operator on both managed clusters by using the supported OperatorHub subscription. This operator installs the CSI-Addons controller and the required custom resource definitions.
 
 > **Note**
 >
-> The `openshift-storage` namespace is required by the operator. Creating the subscription does not install an ODF `StorageCluster` or the ODF storage stack.
+> The `openshift-storage` namespace is required by the operator. Creating the subscription does not install a `StorageCluster` or the storage stack.
 
 In the web console, the operator is listed in the **Red Hat Operators** catalog source in OperatorHub under the name **CSI Addons**. The package name in the subscription is `odf-csi-addons-operator`.
 
@@ -169,7 +169,7 @@ To install the operator from the web console:
 5. Click **Install**, and wait for the **CSI Addons** operator to show status **Succeeded** on the **Installed Operators** page in the `openshift-storage` project.
 6. Repeat these steps on managed cluster B.
 
-To install the operator from the CLI, create the namespace, the operator group, and the subscription. The `openshift-storage` namespace does not exist on a cluster that does not already run ODF, and a subscription cannot be created in a namespace that has no operator group:
+To install the operator from the CLI, create the namespace, the operator group, and the subscription. The `openshift-storage` namespace does not exist on a cluster that does not already run the storage stack, and a subscription cannot be created in a namespace that has no operator group:
 
 ```yaml
 apiVersion: v1
@@ -222,7 +222,7 @@ oc --context <managed-cluster-b> get crd \
 
 > **Important**
 >
-> Do not install the upstream `kubernetes-csi-addons` manifests directly. Use the ODF CSI-Addons operator subscription shown above.
+> Do not install the upstream `kubernetes-csi-addons` manifests directly. Use the CSI-Addons operator subscription shown above.
 
 ## Installing Recipe for Kubernetes object protection
 
@@ -238,7 +238,7 @@ If the output already contains a `recipe.v4.22.*-rhodf` CSV, do not create anoth
 
 > **Note**
 >
-> Recipe is installed into the `openshift-storage` namespace, which also hosts the CSI Addons operator. If you have not installed the CSI Addons operator on the cluster, first create the `openshift-storage` namespace and its operator group as described in [Installing the ODF CSI-Addons operator](#installing-the-odf-csi-addons-operator). Otherwise, both the check command above and the subscription fail, because the namespace does not exist.
+> Recipe is installed into the `openshift-storage` namespace, which also hosts the CSI Addons operator. If you have not installed the CSI Addons operator on the cluster, first create the `openshift-storage` namespace and its operator group as described in [Installing the CSI-Addons operator](#installing-the-csi-addons-operator). Otherwise, both the check command above and the subscription fail, because the namespace does not exist.
 
 In the web console, Recipe is listed in the **Red Hat Operators** catalog source in OperatorHub under the name **Recipe**. The package name in the subscription is `recipe`.
 
@@ -284,11 +284,11 @@ oc get crd recipes.ramendr.openshift.io
 
 > **Note**
 >
-> Some ODF installations create the Recipe subscription automatically as an ODF dependency. In that case, use the existing subscription and CSV instead of installing a second copy.
+> Some installations of the storage stack create the Recipe subscription automatically as a dependency. In that case, use the existing subscription and CSV instead of installing a second copy.
 
 ## Installing OADP for application backup and restore
 
-Install the OpenShift API for Data Protection (OADP) operator only if you also want Velero-based application backup and restore on the managed clusters. OADP is not installed by the ODF Multicluster Orchestrator operator that provides the ODF DR orchestrator, and it is not required by the DR workflows in this guide:
+Install the OpenShift API for Data Protection (OADP) operator only if you also want Velero-based application backup and restore on the managed clusters. OADP is not installed by the DF Multicluster Orchestrator operator that provides the DR orchestrator, and it is not required by the DR workflows in this guide:
 
 - Persistent data protection uses the CSI-Addons `VolumeGroupReplication` APIs.
 - Kubernetes object protection, when the DRPC uses `spec.kubeObjectProtection`, is provided by Recipe, as described earlier in this document.
@@ -381,13 +381,13 @@ The `openshift-adp-controller-manager` pod must be running on both clusters. The
 > oc --context <managed-cluster-b> -n openshift-dr-system rollout restart deployment/ramen-dr-cluster-operator
 > ```
 
-## Installing the ODF Multicluster Orchestrator on the hub cluster
+## Installing the DF Multicluster Orchestrator on the hub cluster
 
-The ODF Multicluster Orchestrator operator installs the ODF DR orchestrator, the `ramen-hub-operator`, on the RHACM hub cluster. The DR orchestrator provides the `DRCluster`, `DRPolicy`, and `DRPlacementControl` custom resources and the `ramen-hub-operator-config` ConfigMap that the remaining sections of this guide configure and use.
+The DF Multicluster Orchestrator operator installs the DR orchestrator, the `ramen-hub-operator`, on the RHACM hub cluster. The DR orchestrator provides the `DRCluster`, `DRPolicy`, and `DRPlacementControl` custom resources and the `ramen-hub-operator-config` ConfigMap that the remaining sections of this guide configure and use.
 
-In this release, the operator is listed in the **Red Hat Operators** catalog source in OperatorHub under the name **DF Multicluster Orchestrator**. The package name in the subscription is `odf-multicluster-orchestrator`.
+In the web console, the operator is listed in the **Red Hat Operators** catalog source in OperatorHub under the name **DF Multicluster Orchestrator**. The package name in the subscription is `odf-multicluster-orchestrator`.
 
-Storage-agnostic DR requires only this operator on the hub cluster. Do not install the ODF storage stack, and do not create a `StorageCluster` resource, on the hub cluster.
+Storage-agnostic DR requires only this operator on the hub cluster. Do not install the storage stack, and do not create a `StorageCluster` resource, on the hub cluster.
 
 To install the operator from the web console:
 
@@ -630,7 +630,7 @@ The object store must meet the following requirements:
 
 ### Creating the S3 credential secrets
 
-On the hub cluster, create a secret for each bucket in the namespace where the DR hub operator runs. With the default ODF DR orchestrator installation, this is the `openshift-operators` namespace. Each secret must contain the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` keys:
+On the hub cluster, create a secret for each bucket in the namespace where the DR hub operator runs. With the default DR orchestrator installation, this is the `openshift-operators` namespace. Each secret must contain the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` keys:
 
 ```shell
 oc --context <hub-cluster> -n openshift-operators create secret generic ramen-s3-secret-<managed-cluster-a> \
@@ -692,7 +692,7 @@ oc --context <hub-cluster> -n openshift-operators rollout restart deployment/ram
 
 > **Note**
 >
-> This guide assumes the default ODF installation, where the DR orchestrator and the DR hub operator run in the `openshift-operators` namespace on the hub cluster. If you installed the DR hub operator in a different namespace, use that namespace for the ConfigMap, the secrets, and the restart command.
+> This guide assumes the default installation, where the DR orchestrator and the DR hub operator run in the `openshift-operators` namespace on the hub cluster. If you installed the DR hub operator in a different namespace, use that namespace for the ConfigMap, the secrets, and the restart command.
 
 ### S3 profile field reference
 
@@ -974,7 +974,7 @@ ERROR	controller-runtime.source.Kind	if kind is a CRD, it should be installed be
 	 "error": "no matches for kind \"VolumeGroupSnapshotClass\" in version \"groupsnapshot.storage.openshift.io/v1beta1\""}
 ```
 
-The DR cluster operator requires the `VolumeGroupSnapshotClass`, `VolumeGroupSnapshot`, and `VolumeGroupSnapshotContent` custom resource definitions in the `groupsnapshot.storage.openshift.io` API group. In an ODF deployment these CRDs are installed by the ODF storage stack, which this guide excludes, and they are not provided by the ODF CSI-Addons operator or any other component of the storage-agnostic installation.
+The DR cluster operator requires the `VolumeGroupSnapshotClass`, `VolumeGroupSnapshot`, and `VolumeGroupSnapshotContent` custom resource definitions in the `groupsnapshot.storage.openshift.io` API group. In a deployment that includes the storage stack, these CRDs are installed by the storage stack, which this guide excludes, and they are not provided by the CSI-Addons operator or any other component of the storage-agnostic installation.
 
 Until this is fixed in the DR cluster operator, install the CRDs manually on both managed clusters from the Red Hat `external-snapshotter` repository:
 
