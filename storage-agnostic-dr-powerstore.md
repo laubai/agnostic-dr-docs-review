@@ -49,7 +49,7 @@ This implementation uses one hub cluster and two managed clusters. Each managed 
    +----------+----------+     +----------+----------+
               |                           |
       +-------v-------+         +-------v-------+
-      | PowerStore A  | <-----> | PowerStore B  |
+      | PowerStore A  | ------> | PowerStore B  |
       | source group  |  async  | replica group |
       +---------------+         +---------------+
 ```
@@ -98,7 +98,7 @@ Perform these steps in PowerStore Manager, or by using your PowerStore automatio
 
 1. On PowerStore A, add PowerStore B as a remote system.
 2. On PowerStore B, add PowerStore A as a remote system.
-3. Verify that both remote systems are reachable and that the data connection state is healthy.
+3. Verify that both remote systems are reachable from both managed clusters and that the data connection state is healthy.
 4. Record the following values for each array:
    - **Name:** the remote-system name displayed in PowerStore Manager.
    - **Global ID:** the PowerStore global ID configured in the CSI driver array secret.
