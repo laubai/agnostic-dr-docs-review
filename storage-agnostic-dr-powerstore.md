@@ -864,7 +864,6 @@ Wait for a `Validated` condition with status `True`.
 2. Verify that every PVC that must be replicated:
    - Uses the `powerstore-block` storage class.
    - Has a label that matches the DRPC `pvcSelector`, for example `app: my-app`.
-   - Uses a supported PowerStore block volume.
 3. Create the DRPC on the hub cluster:
 
 You can create and update DRPC resources from the OpenShift console by using the console's `DRPlacementControl` custom-resource view, or by applying the YAML shown in this section.
