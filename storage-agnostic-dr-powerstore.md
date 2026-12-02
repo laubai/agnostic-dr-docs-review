@@ -22,7 +22,7 @@ This guide describes how to configure storage-agnostic disaster recovery (DR) fo
 
 Storage-agnostic DR separates OpenShift DR orchestration from any specific storage backend. The storage CSI driver implements the CSI-Addons replication and volume-group APIs, and OpenShift DR uses those APIs to protect, promote, demote, and resynchronize groups of PersistentVolumeClaims (PVCs).
 
-Implementing storage-agnostic DR on Dell PowerStore uses the following components:
+Storage-agnostic DR on Dell PowerStore uses the following components:
 
 - **Red Hat Advanced Cluster Management (RHACM):** manages the hub and the two managed OpenShift clusters.
 - **OpenShift DR / Ramen:** creates and manages `DRPolicy`, `DRPlacementControl`, and `VolumeReplicationGroup` resources.
