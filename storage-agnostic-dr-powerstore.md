@@ -27,8 +27,8 @@ Storage-agnostic DR on Dell PowerStore uses the following components:
 - **Red Hat Advanced Cluster Management (RHACM):** manages the hub and the two managed OpenShift clusters.
 - **OpenShift DR / Ramen:** creates and manages `DRPolicy`, `DRPlacementControl`, and `VolumeReplicationGroup` resources.
 - **CSI-Addons controller:** provides the cluster-side `VolumeGroupReplicationClass`, `VolumeGroupReplication`, and `VolumeGroupReplicationContent` APIs.
-- **Dell CSI Driver for PowerStore 1.19.0 or later:** exposes Dell PowerStore volume and volume group replication operations through CSI-Addons.
-- **Dell PowerStore remote systems and replication sessions:** replicate a Dell PowerStore volume group from the source array to the target array.
+- **Dell CSI Driver for PowerStore 1.19.0 or later:** exposes PowerStore volume and volume-group replication operations through CSI-Addons.
+- **PowerStore remote systems and replication sessions:** replicate one or more PowerStore volume groups from the source array to the target array.
 
 ### Deployment topology {#deployment-topology}
 
