@@ -28,7 +28,7 @@ The PowerStore implementation uses the following components:
 - **OpenShift DR / Ramen:** creates and manages `DRPolicy`, `DRPlacementControl`, and `VolumeReplicationGroup` resources.
 - **CSI-Addons controller:** provides the cluster-side `VolumeGroupReplicationClass`, `VolumeGroupReplication`, and `VolumeGroupReplicationContent` APIs.
 - **Dell CSI Driver for PowerStore 1.19.0 or later:** exposes PowerStore volume and volume-group replication operations through CSI-Addons.
-- **PowerStore remote systems and replication sessions:** replicate a PowerStore volume group from the source array to the target array.
+- **PowerStore remote systems and replication sessions:** replicate one or more PowerStore volume groups from the source array to the target array.
 
 ### Deployment topology
 
