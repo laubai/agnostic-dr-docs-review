@@ -16,7 +16,7 @@ This guide describes how to configure storage-agnostic disaster recovery (DR) fo
 
 > **Note**
 >
-> Dell's public CSM documentation provides general PowerStore CSI driver installation and array replication concepts, but it might not yet document this storage-agnostic DR integration. This guide uses Dell-supported driver parameters and public CSI-Addons and Ramen APIs. Where Dell documentation is available, it is referenced directly.
+> Dell's public CSM documentation provides general PowerStore CSI driver installation and array replication concepts, but it might not yet document this storage-agnostic DR integration. This guide uses Dell-supported driver parameters and public CSI-Addons and OpenShift DR APIs. Where Dell documentation is available, it is referenced directly.
 
 ## Understanding the solution {#understanding-the-solution}
 
@@ -25,8 +25,9 @@ Storage-agnostic DR separates OpenShift DR orchestration from any specific stora
 Storage-agnostic DR on Dell PowerStore uses the following components:
 
 - **Red Hat Advanced Cluster Management (RHACM):** manages the hub and the two managed OpenShift clusters.
-- **OpenShift DR / Ramen:** creates and manages `DRPolicy`, `DRPlacementControl`, and `VolumeReplicationGroup` resources.
+- **OpenShift DR / Ramen:** creates and manages `DRPolicy`, `DRPlacementControl`, and `VolumeReplicationGroup` resources. There is a hub DR operator and each managed cluster also runs a cluster DR operator.
 - **CSI-Addons controller:** provides the cluster-side `VolumeGroupReplicationClass`, `VolumeGroupReplication`, and `VolumeGroupReplicationContent` APIs.
+- **OpenShift API for Data Protection / OADP:** backs up and restores Kubernetes objects of interest for Virtual Machines.
 - **Dell CSI Driver for PowerStore 1.19.0 or later:** exposes PowerStore volume and volume-group replication operations through CSI-Addons.
 - **PowerStore remote systems and replication sessions:** replicate one or more PowerStore volume groups from the source array to the target array.
 
@@ -45,7 +46,9 @@ This implementation uses one hub cluster and two managed clusters. Each managed 
    +----------v----------+     +----------v----------+
    |  Managed cluster A  |     |  Managed cluster B  |
    |  PowerStore CSI     |     |  PowerStore CSI     |
+   |  DR Cluster Operator|     |  DR Cluster Operator|
    |  CSI-Addons         |     |  CSI-Addons         |
+   |  OADP               |     |  OADP               |
    +----------+----------+     +----------+----------+
               |                           |
       +-------v-------+         +-------v-------+
@@ -73,7 +76,7 @@ After you create a `DRPlacementControl` object, Ramen does the following actions
 
 > **Important**
 > 
-> You are responsible for creating and labeling the storage class and the replication class. Ramen manages the resulting group resources.
+> You are responsible for creating and labeling the storage class and the replication class. OpenShift DR manages the resulting group resources.
 
 ## Prerequisites {#prereqs}
 
@@ -86,7 +89,7 @@ After you create a `DRPlacementControl` object, Ramen does the following actions
 - PowerStore management and replication networks are healthy and the remote-system data connection state is `Complete`.
 - All worker nodes that run protected workloads have the required PowerStore FC, iSCSI, or NVMe/TCP connectivity.
 - You have planned an asynchronous Recovery Point Objective (RPO). This guide uses a five-minute RPO.
-- You have provided an S3-compatible object store for Ramen metadata, and configured the required S3 profiles. See [Configuring S3 profiles for user-provided S3 storage](#configuring-s3-profiles-for-user-provided-s3-storage). For the GitOps setup, see the Red Hat DR guide. <!-- link? -->
+- You have provided an S3-compatible object store for OpenShift DR metadata, and configured the required S3 profiles. See [Configuring S3 profiles for user-provided S3 storage](#configuring-s3-profiles-for-user-provided-s3-storage). For the GitOps setup, see the Red Hat DR guide. <!-- link? -->
 
 > **Warning**
 >
@@ -443,7 +446,7 @@ oc --context <hub-cluster> get crds \
 
 The `VolumeGroupReplicationClass` is cluster-scoped and must be installed on both managed clusters. Use the same class name and group replication ID on both clusters, but reverse the local and remote PowerStore values.
 
-Set the `ramendr.openshift.io/resync-on-primary: "true"` label on every `VolumeGroupReplicationClass` used for PowerStore group replication. The label is required for Ramen's resynchronize-on-primary behavior. Do not set the corresponding label on `DRPlacementControl`.
+Set the `ramendr.openshift.io/resync-on-primary: "true"` label on every `VolumeGroupReplicationClass` used for PowerStore group replication. The label is required for OpenShift DR's resynchronize-on-primary behavior. Do not set the corresponding label on `DRPlacementControl`.
 
 ### Values used in the examples {#vgrc-example-values}
 
@@ -454,11 +457,11 @@ Set the `ramendr.openshift.io/resync-on-primary: "true"` label on every `VolumeG
 | Remote system name | `<powerstore-b-name>` | `<powerstore-a-name>` |
 | Local storage ID label | `powerstore-a` | `powerstore-b` |
 
-Use a stable value for `ramendr.openshift.io/storageid` that identifies the local storage backend. The array global ID is a good choice. Use the same `groupreplicationid` value on both clusters so Ramen can identify the peer relationship.
+Use a stable value for `ramendr.openshift.io/storageid` that identifies the local storage backend. The array global ID is a good choice. Use the same `groupreplicationid` value on both clusters so OpenShift DR can identify the peer relationship.
 
 > **Note**
 >
-> The `ramendr.openshift.io/replication-class` label is not interpreted by the PowerStore CSI driver. Ramen uses it as the user-defined selector from `DRPolicy.spec.replicationClassSelector` to list candidate `VolumeGroupReplicationClass` resources. The label key and value are arbitrary, but `ramendr.openshift.io/replication-class` is the convention used in Ramen documentation. Keep the label value identical to the value in the DR policy.
+> The `ramendr.openshift.io/replication-class` label is not interpreted by the PowerStore CSI driver. OpenShift DR uses it as the user-defined selector from `DRPolicy.spec.replicationClassSelector` to list candidate `VolumeGroupReplicationClass` resources. The label key and value are arbitrary, but `ramendr.openshift.io/replication-class` is the convention used in OpenShift DR documentation. Keep the label value identical to the value in the DR policy.
 
 ### Labeling the PowerStore storage class {#vgrc-label-powerstore-storage-class}
 
@@ -544,7 +547,7 @@ Keep the class name, `groupreplicationid`, `resync-on-primary`, `schedulingInter
 
 `ramendr.openshift.io/accessibleTopology` is an optional `VolumeGroupReplicationClass.spec.parameters` key. Despite its `ramendr.openshift.io` name, it is not a Kubernetes label and must not be added to `metadata.labels`.
 
-When Ramen restores a PersistentVolume (PV) from an S3 store during asynchronous DR, it reads this parameter from the replication class that matches the PV storage class, provisioner, storage ID, and scheduling interval. If the parameter is present, Ramen replaces the restored PV's existing required node affinity with a node selector derived from the parameter. This ensures that a restored PV can be used only by pods on nodes that can access the local storage topology.
+When OpenShift DR restores a PersistentVolume (PV) from an S3 store during asynchronous DR, it reads this parameter from the replication class that matches the PV storage class, provisioner, storage ID, and scheduling interval. If the parameter is present, OpenShift DR replaces the restored PV's existing required node affinity with a node selector derived from the parameter. This ensures that a restored PV can be used only by pods on nodes that can access the local storage topology.
 
 The value must be a JSON array of objects. Each key and value pair is a node label and a required value. Within one object, multiple pairs are combined with a logical `AND`; multiple objects are combined with a logical `OR`. Use node labels that identify where workloads can access the local PowerStore storage, such as the standard topology zone label.
 
@@ -574,7 +577,7 @@ oc --context <managed-cluster-b> get volumegroupreplicationclass powerstore-asyn
   -o jsonpath='{.spec.parameters.ramendr\.openshift\.io/accessibleTopology}{"\n"}'
 ```
 
-The parameter is optional. If it is absent, its value is an empty array, or every object in the array is empty, Ramen does not change the node affinity of the restored PV. An invalid value, including `null` or a JSON object instead of an array, causes the PV restore to fail. Because replication-class parameters are immutable, to correct an invalid or outdated topology value, you must create a new `VolumeGroupReplicationClass` and update the storage-class labels and DR policy.
+The parameter is optional. If it is absent, its value is an empty array, or every object in the array is empty, OpenShift DR does not change the node affinity of the restored PV. An invalid value, including `null` or a JSON object instead of an array, causes the PV restore to fail. Because replication-class parameters are immutable, to correct an invalid or outdated topology value, you must create a new `VolumeGroupReplicationClass` and update the storage-class labels and DR policy.
 
 ### Applying the class {#vgrc-apply-class}
 
@@ -604,7 +607,7 @@ powerstore-async-vgrc   csi-powerstore.dellemc.com   2m
 
 | Parameter | Description |
 | --- | --- |
-| `schedulingInterval` | Must exactly match `DRPolicy.spec.schedulingInterval`. Ramen uses this value to select a matching class. The examples use `5m`. |
+| `schedulingInterval` | Must exactly match `DRPolicy.spec.schedulingInterval`. OpenShift DR uses this value to select a matching class. The examples use `5m`. |
 | `ramendr.openshift.io/accessibleTopology` | Optional JSON array of node-label segments used during PV restore to set the restored PV's required node affinity. Segments are ORed; key-value pairs within a segment are ANDed. |
 | `replication.storage.dell.com/replicationMode` | Must be `ASYNC` in this Technology Preview. |
 | `replication.storage.dell.com/rpo` | PowerStore asynchronous RPO. For a five-minute schedule, use `Five_Minutes`. It must be non-zero for Async mode. |
@@ -620,7 +623,7 @@ OpenShift DR stores PersistentVolume (PV) metadata and other cluster data in an 
 The object store must meet the following requirements:
 
 - It must be S3-compatible and reachable over HTTPS from the hub cluster and from both managed clusters.
-- It must provide a separate bucket for each managed cluster. Ramen stores the data that is required to recover an application on a managed cluster in the S3 profile of that cluster, and uploads data from active applications to the S3 profiles of the peer clusters in the same DR policy.
+- It must provide a separate bucket for each managed cluster. OpenShift DR stores the data that is required to recover an application on a managed cluster in the S3 profile of that cluster, and uploads data from active applications to the S3 profiles of the peer clusters in the same DR policy.
 - You must be able to create access credentials, an access key ID and a secret access key, for each bucket.
 - You must provide an S3 region for each profile. The region is required even if your object store does not use regions.
 
@@ -1049,7 +1052,7 @@ Then restart or reconcile the driver deployment. Do not install the Dell CSM rep
 
 This is a known issue in this Technology Preview.
 
-After the application fails over to the peer cluster, the old site (the cluster that previously hosted the application) has a `Secondary` `VolumeReplicationGroup`, and the reversed replication session is still live: the old-site volumes are the replication destination. If you delete a DR-protected workload PVC on the old site, for example while cleaning up the failed-over application, Ramen restores the reclaim policy of the PersistentVolume (PV) from `Retain` to `Delete` even though the old-site volume is still the replication destination. PowerStore does not allow a volume to be removed from a replication-destination volume group, so the PowerStore CSI driver cannot delete the volume, and Kubernetes retries the deletion indefinitely.
+After the application fails over to the peer cluster, the old site (the cluster that previously hosted the application) has a `Secondary` `VolumeReplicationGroup`, and the reversed replication session is still live: the old-site volumes are the replication destination. If you delete a DR-protected workload PVC on the old site, for example while cleaning up the failed-over application, OpenShift DR restores the reclaim policy of the PersistentVolume (PV) from `Retain` to `Delete` even though the old-site volume is still the replication destination. PowerStore does not allow a volume to be removed from a replication-destination volume group, so the PowerStore CSI driver cannot delete the volume, and Kubernetes retries the deletion indefinitely.
 
 The affected PVs have the following characteristics:
 
@@ -1078,7 +1081,7 @@ To work around this issue:
      -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'
    ```
 
-The deletion retries stop, and both array copies are preserved. Ramen does not change the reclaim policy of these PVs again, because it has already removed its retention annotation from them.
+The deletion retries stop, and both array copies are preserved. OpenShift DR does not change the reclaim policy of these PVs again, because it has already removed its retention annotation from them.
 
 > **Important**
 >
